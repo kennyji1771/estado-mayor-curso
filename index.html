@@ -1,0 +1,1133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Reaprender - Operación Catedral Segura</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            background: #0a0f1e;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .presentation {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+        }
+        .image-viewer {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            position: relative;
+            touch-action: none;
+            cursor: grab;
+            background: #000;
+        }
+        .image-viewer.dragging { cursor: grabbing; }
+        .image-viewer img {
+            display: block;
+            max-width: none;
+            width: auto;
+            height: auto;
+            pointer-events: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            z-index: 5;
+            display: none;
+        }
+        .mapa-container {
+            position: absolute;
+            top: 10%;
+            left: 5%;
+            width: 80%;
+            height: 80%;
+            min-width: 300px;
+            min-height: 300px;
+            background: rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(1px);
+            border-radius: 20px;
+            z-index: 10;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,204,0,0.3);
+            resize: both;
+        }
+        .mapa-header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #ffcc00;
+            border-bottom: 2px solid #ffcc00;
+            cursor: move;
+            user-select: none;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .mapa-header span {
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+        .mapa-header .btn-group {
+            display: flex;
+            gap: 8px;
+        }
+        .mapa-header button {
+            background: #ffcc00;
+            border: none;
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            color: #000;
+        }
+        .mapa-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.3);
+            scrollbar-width: thin;
+            scrollbar-color: #ffcc00 #2a2a2a;
+            display: flex;
+            flex-direction: column;
+        }
+        .children {
+            margin-left: 25px;
+            padding-left: 15px;
+            border-left: 3px solid #00e5ff;
+            margin-top: 8px;
+            display: flex;
+            flex-direction: column-reverse;
+        }
+        .card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 16px;
+            margin-bottom: 12px;
+            padding: 10px 16px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-left: 5px solid;
+            backdrop-filter: blur(4px);
+        }
+        .card:hover {
+            background: rgba(0, 0, 0, 0.5);
+            transform: translateX(4px);
+        }
+        .level-0 { border-left-color: #ffcc00; background: rgba(0,0,0,0.8); }
+        .level-1 { border-left-color: #00e5ff; }
+        .level-2 { border-left-color: #b2ff59; }
+        .level-3 { border-left-color: #ff66cc; }
+        .level-4 { border-left-color: #ff9966; }
+        .level-5 { border-left-color: #00bcd4; }
+        .level-6 { border-left-color: #ff9800; }
+        
+        .title {
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: space-between;
+        }
+        .title span:first-child {
+            flex: 1;
+            pointer-events: none;
+        }
+        .level-0 .title span:first-child {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #ffffff;
+            text-shadow: 0 0 2px #000;
+        }
+        .level-1 .title span:first-child {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #ffcc00;
+            text-shadow: 0 0 2px rgba(0,0,0,0.5);
+        }
+        .level-2 .title span:first-child,
+        .level-3 .title span:first-child,
+        .level-4 .title span:first-child,
+        .level-5 .title span:first-child,
+        .level-6 .title span:first-child {
+            font-size: 1rem;
+            color: #f0f0f0;
+            font-weight: 500;
+        }
+        .collapsed { display: none; }
+        .icon {
+            font-size: 1.2rem;
+            color: #ffcc00;
+            opacity: 0.9;
+            cursor: pointer;
+            margin-left: 4px;
+            transition: 0.2s;
+        }
+        .icon:hover {
+            opacity: 1;
+            text-shadow: 0 0 4px #ffcc00;
+        }
+        .note-btn {
+            background: rgba(0,0,0,0.5);
+            border: none;
+            border-radius: 50%;
+            width: 28px;
+            height: 28px;
+            font-size: 0.9rem;
+            cursor: pointer;
+            color: #ffcc00;
+            transition: 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .note-btn:hover {
+            background: #ffcc00;
+            color: #000;
+            transform: scale(1.05);
+        }
+        .note-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background-color: #00e5ff;
+            border-radius: 50%;
+            margin-left: 4px;
+            box-shadow: 0 0 4px #00e5ff;
+        }
+        .note-panel {
+            position: absolute;
+            top: 20%;
+            left: 20%;
+            width: 400px;
+            min-width: 250px;
+            min-height: 200px;
+            background: rgba(30, 30, 47, 0.92);
+            border-radius: 16px;
+            border: 1px solid #ffcc00;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            z-index: 1000;
+            display: none;
+            flex-direction: column;
+            overflow: hidden;
+            resize: both;
+        }
+        .note-panel-header {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 8px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+            border-bottom: 1px solid #ffcc00;
+            color: #ffcc00;
+        }
+        .note-panel-header span {
+            font-weight: bold;
+        }
+        .note-panel-header button {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+        .note-panel textarea {
+            width: 100%;
+            height: 200px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #f0f0f0;
+            border: none;
+            padding: 12px;
+            font-family: monospace;
+            font-size: 0.9rem;
+            resize: vertical;
+        }
+        .note-panel-footer {
+            padding: 8px 12px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.7);
+        }
+        .note-panel-footer button {
+            background: #ffcc00;
+            border: none;
+            padding: 4px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+        }
+        .resize-handle-note {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            width: 16px;
+            height: 16px;
+            background: #ffcc00;
+            border-radius: 50%;
+            cursor: nw-resize;
+            opacity: 0.6;
+        }
+        .resize-handle-note:hover {
+            opacity: 1;
+        }
+        .resize-handle {
+            position: absolute;
+            bottom: 5px;
+            right: 5px;
+            width: 20px;
+            height: 20px;
+            background: #ffcc00;
+            border-radius: 50%;
+            cursor: nw-resize;
+            z-index: 20;
+            opacity: 0.6;
+        }
+        .resize-handle:hover { opacity: 1; }
+        .nav-buttons {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            z-index: 15;
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+        .nav-buttons button {
+            background: rgba(0,0,0,0.7);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 40px;
+            font-size: 1rem;
+            cursor: pointer;
+            backdrop-filter: blur(4px);
+            transition: 0.2s;
+            font-weight: bold;
+        }
+        .nav-buttons button:hover {
+            background: #ffcc00;
+            color: black;
+        }
+        .open-map-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            z-index: 15;
+            background: #ffcc00;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+        }
+        .open-map-btn:hover {
+            transform: scale(1.02);
+            background: #ffdd44;
+        }
+        @media (max-width: 768px) {
+            .mapa-container { width: 95%; left: 2.5%; height: 85%; top: 7.5%; }
+            .nav-buttons button { padding: 8px 16px; }
+            .open-map-btn { padding: 6px 12px; font-size: 0.9rem; }
+            .note-panel { width: 90%; left: 5%; top: 10%; }
+        }
+    </style>
+</head>
+<body>
+<div class="presentation">
+    <div class="image-viewer" id="imageViewer">
+        <img id="slideImg" src="" alt="Diapositiva">
+    </div>
+    <div class="overlay" id="overlay"></div>
+    <div class="mapa-container" id="mapaContainer">
+        <div class="mapa-header" id="mapaHeader">
+            <span>🌱 Mapa Estratégico - Operación Catedral Segura</span>
+            <div class="btn-group">
+                <button id="expandirTodoMapa">🔽 Expandir todo</button>
+                <button id="colapsarTodoMapa">🔼 Colapsar todo</button>
+                <button id="cerrarMapaBtn">✖ Cerrar</button>
+            </div>
+        </div>
+        <div class="mapa-content" id="mapaContent"></div>
+        <div class="resize-handle" id="resizeHandle"></div>
+    </div>
+    <div class="nav-buttons">
+        <button id="prevSlideBtn">◀ Anterior</button>
+        <button id="nextSlideBtn">Siguiente ▶</button>
+    </div>
+    <button class="open-map-btn" id="openMapBtn">📊 Ver mapa estratégico</button>
+</div>
+
+<!-- Panel flotante de notas -->
+<div id="notePanel" class="note-panel">
+    <div class="note-panel-header" id="notePanelHeader">
+        <span>✏️ Editar nota (Markdown)</span>
+        <button id="closeNotePanelBtn">&times;</button>
+    </div>
+    <textarea id="noteTextarea" placeholder="Escribe aquí tu nota. Puedes usar **negrita**, *cursiva*, listas, [enlaces](https://...)..."></textarea>
+    <div class="note-panel-footer">
+        <button id="saveNotePanelBtn">💾 Guardar</button>
+    </div>
+    <div class="resize-handle-note" id="resizeHandleNote"></div>
+</div>
+
+<script>
+    // --------------------------------------------------------------
+    // DIAPOSITIVAS (zoom y arrastre) - 9 imágenes
+    // --------------------------------------------------------------
+    let currentSlide = 1;
+    let totalSlides = 24;
+    const IMG_PATH = "img/";
+    let slideImg = document.getElementById('slideImg');
+    let viewer = document.getElementById('imageViewer');
+    let isDraggingSlide = false;
+    let startX = 0, startY = 0;
+    let translateX = 0, translateY = 0;
+    
+    function updateSlideImage() {
+        slideImg.src = `${IMG_PATH}Diapositiva${currentSlide}.PNG`;
+        translateX = 0; translateY = 0;
+        applyTransformSlide();
+    }
+    function applyTransformSlide() { slideImg.style.transform = `translate(${translateX}px, ${translateY}px)`; }
+    function onPointerStartSlide(e) {
+        e.preventDefault();
+        isDraggingSlide = true;
+        const point = e.touches ? e.touches[0] : e;
+        startX = point.clientX - translateX;
+        startY = point.clientY - translateY;
+        viewer.classList.add('dragging');
+    }
+    function onPointerMoveSlide(e) {
+        if (!isDraggingSlide) return;
+        e.preventDefault();
+        const point = e.touches ? e.touches[0] : e;
+        translateX = point.clientX - startX;
+        translateY = point.clientY - startY;
+        applyTransformSlide();
+    }
+    function onPointerEndSlide() {
+        isDraggingSlide = false;
+        viewer.classList.remove('dragging');
+    }
+    viewer.addEventListener('mousedown', onPointerStartSlide);
+    window.addEventListener('mousemove', onPointerMoveSlide);
+    window.addEventListener('mouseup', onPointerEndSlide);
+    viewer.addEventListener('touchstart', onPointerStartSlide);
+    window.addEventListener('touchmove', onPointerMoveSlide);
+    window.addEventListener('touchend', onPointerEndSlide);
+    
+    function nextSlide() {
+        currentSlide = currentSlide < totalSlides ? currentSlide + 1 : 1;
+        updateSlideImage();
+        if (window.currentRenderData) {
+            renderizarMapa(window.currentRenderData.raices, window.currentRenderData.nodosMap, window.currentRenderData.hijosMap);
+        }
+    }
+    function prevSlide() {
+        currentSlide = currentSlide > 1 ? currentSlide - 1 : totalSlides;
+        updateSlideImage();
+        if (window.currentRenderData) {
+            renderizarMapa(window.currentRenderData.raices, window.currentRenderData.nodosMap, window.currentRenderData.hijosMap);
+        }
+    }
+    document.getElementById('nextSlideBtn').addEventListener('click', nextSlide);
+    document.getElementById('prevSlideBtn').addEventListener('click', prevSlide);
+    
+    // --------------------------------------------------------------
+    // TEXTO DEL MAPA (Operación Catedral Segura)
+    // --------------------------------------------------------------
+    const textoOriginal = `# OPERACIÓN "CATEDRAL SEGURA" – GESTIÓN LOGÍNICA, SANITARIA Y DE MANDO EN CONTEXTO DE PANDEMIA
+
+## 1. INTRODUCCIÓN: NATURALEZA DE LOS DOCUMENTOS Y SU INTEGRACIÓN CRONOLÓGICA
+
+### 1.1. Contexto general de la operación
+#### 1.1.1. Escenario: Pandemia con foco en Parroquia Catedral, Caracas (0,76 km², 16.800 hab/km²)
+#### 1.1.2. Amenaza biológica de alta transmisibilidad, focos críticos en El Silencio, La Hoyada y Monte Piedad
+#### 1.1.3. Misión central: Contener el brote, asegurar bienestar civil y blindar estructuras del Estado
+#### 1.1.4. Estructura de mando: Doctrina de Estado Mayor (S1 a S5, con S3 asumiendo comunicaciones)
+
+### 1.2. Relación entre los tres documentos
+#### 1.2.1. **Oficio P1 001/2025** (30 de mayo de 2025): Informe de situación inicial y asignación de tareas (documento rector)
+#### 1.2.2. **Anexo Clasificado 01** (31 de mayo de 2025): Infraestructura real hotelera y religiosa (complementa al oficio)
+#### 1.2.3. **Manual de Procedimientos** (sin fecha, posterior): Normas técnicas y protocolos detallados (desarrollo del oficio)
+
+### 1.3. ¿Por qué el Anexo Clasificado 01 no se colocó directamente en el oficio?
+#### 1.3.1. Razón principal: **Seguridad Operativa (OPSEC)**
+##### 1.3.1.1. El oficio es un documento de distribución relativamente amplia (Estado Mayor, ZODI, etc.)
+##### 1.3.1.2. Incluir nombres reales de hoteles, direcciones exactas y capacidades podría generar:
+###### 1.3.1.2.1. Alarma innecesaria en la población civil o en los propietarios
+###### 1.3.1.2.2. Filtraciones que comprometan la disponibilidad real de los establecimientos
+###### 1.3.1.2.3. Riesgo de sabotaje o infiltración (conocimiento anticipado de los activos)
+#### 1.3.2. Razón secundaria: **Control de acceso y cadena de custodia**
+##### 1.3.2.1. El anexo se distribuye solo al C1 (Primer Comandante) y al JEM (Jefe Estado Mayor)
+##### 1.3.2.2. Se maneja bajo "cadena de custodia", no es de libre circulación
+#### 1.3.3. Consecuencia pedagógica: En el oficio se usan **nombres simbólicos** (Caracas Palace, Catedral Plaza, El Silencio Suites) en lugar de los reales (Hotel Orinoco, Hotel El Conde, etc.)
+#### 1.3.4. Esta práctica es estándar en doctrina militar para proteger la infraestructura crítica
+
+## 2. OFICIO P1 001/2025 – INFORME DE SITUACIÓN Y PLAN DE ACCIÓN (30/05/2025)
+
+### 2.1. Finalidad y referencias
+#### 2.1.1. Finalidad: Informar al Segundo Comandante sobre el dispositivo sanitario, logístico y de orden público
+#### 2.1.2. Detallar funciones asignadas a S1 a S5, con integración de comunicaciones y OSINT en S3
+#### 2.1.3. Referencias: Manual de Campaña de Personal MC-36-2, Orden de Operaciones N° 002/2025, Plan "Hoteles Seguros"
+
+### 2.2. Situación actual (Día 1, H+6 – 12:00 horas)
+#### 2.2.1. Centro de despistaje en Liceo Fermín Toro
+##### 2.2.1.1. Capacidad: 200 atenciones/día
+##### 2.2.1.2. Atenciones realizadas: 84 personas
+##### 2.2.1.3. Casos sospechosos detectados: 12 (derivados a hoteles cuarentena)
+#### 2.2.2. Puestos de control sanitario
+##### 2.2.2.1. Ubicaciones: Av. Urdaneta, Av. Baralt, Av. Fuerzas Armadas, acceso Monte Piedad
+##### 2.2.2.2. Dotación: 15 milicianos por puesto, turnos de 8 horas
+##### 2.2.2.3. Restricción peatonal: Estación Metro "La Hoyada" (cerrada por recomendación S2)
+#### 2.2.3. Hospital de campaña modular en El Silencio
+##### 2.2.3.1. 20 camas exclusivas para combatientes
+##### 2.2.3.2. Oxígeno medicinal para 48 horas
+#### 2.2.4. Hoteles de cuarentena (nombres simbólicos)
+##### 2.2.4.1. "Caracas Palace": 120 camas
+##### 2.2.4.2. "Catedral Plaza": 80 camas
+##### 2.2.4.3. "El Silencio Suites": 60 camas
+##### 2.2.4.4. Ocupación actual: 8 pacientes leves
+#### 2.2.5. Abastecimiento garantizado para 320 combatientes por 3 días (CLAP y puntos secretos)
+#### 2.2.6. Foco de contagio detectado en El Silencio; monitoreo de rumores en redes sociales (integrado a S3)
+
+### 2.3. Funciones asignadas a cada sección del Estado Mayor (S1 a S5)
+#### 2.3.1. S/1 – PERSONAL (Oficiales Emma Torres y Maribel Sorentino)
+##### 2.3.1.1. Censo actualizado de combatientes (reporte diario)
+##### 2.3.1.2. Asignación de vigilancia a hoteles (10 por hotel) y al Liceo
+##### 2.3.1.3. Control de disciplina interna: uso obligatorio de EPI, acantonamiento en zonas designadas ("camas contadas")
+##### 2.3.1.4. Registro y coordinación de relevos del personal sanitario
+##### 2.3.1.5. Reporte al JEM cada 6 horas
+#### 2.3.2. S/2 – INTELIGENCIA (Oficiales Domingo Pérez y Yessica Fernández)
+##### 2.3.2.1. Producción de inteligencia epidemiológica (mapeo de focos, rutas de contagio)
+##### 2.3.2.2. Detección de sabotaje o infiltración (patrullas de contrainteligencia de civil)
+##### 2.3.2.3. Mapa de "manchas de riesgo" (bloqueos, aglomeraciones, puntos vulnerables)
+##### 2.3.2.4. Coordinación con Policía Nacional y CICPC para neutralización de amenazas
+##### 2.3.2.5. Reporte al JEM cada 4 horas (boletín de inteligencia)
+#### 2.3.3. S/3 – OPERACIONES (Oficiales Blanca Hurtado y Miguel Blanco) – CON FUNCIONES DE COMUNICACIONES INTEGRADAS
+##### 2.3.3.1. Tareas tácticas originales de S3
+###### 2.3.3.1.1. Establecer y supervisar puestos de control sanitario y rutas de acceso
+###### 2.3.3.1.2. Coordinar despeje de vías para ambulancias y vehículos logísticos
+###### 2.3.3.1.3. Activar protocolo "CARABOBO" en caso de disturbios
+###### 2.3.3.1.4. Emitir SITREP cada hora
+##### 2.3.3.2. Funciones integradas de comunicaciones (absorbe tareas de S6)
+###### 2.3.3.2.1. Instalar y operar red de comunicaciones: repetidora VHF en Torres del Silencio, distribución de radios UHF
+###### 2.3.3.2.2. Canales asignados: 1 mando, 2 logística, 3 sanidad, 4 hoteles
+###### 2.3.3.2.3. Monitoreo OSINT de redes sociales (Twitter, WhatsApp, Telegram, Instagram) para detectar fake news o instrucciones ilegales
+###### 2.3.3.2.4. Reporte OSINT cada 2 horas al JEM
+###### 2.3.3.2.5. Producción y difusión de comunicados oficiales cada 2 horas por canal @ODDICatedral, previa validación con S2
+###### 2.3.3.2.6. Coordinación con CICPC para neutralizar cuentas falsas
+###### 2.3.3.2.7. Mantener calco de situación y centro de mensajes del PCP
+###### 2.3.3.2.8. Elaborar informe de comunicaciones y OSINT cada 4 horas para el JEM
+#### 2.3.4. S/4 – LOGÍSTICA (Oficiales Lili Chávez y Omaira Uzcategui) – Líder del plan "Hoteles Seguros"
+##### 2.3.4.1. Inspeccionar, equipar y operar hoteles como hospitales de cuarentena (260 camas totales en nombres simbólicos)
+##### 2.3.4.2. Gestionar hospital de campaña de El Silencio (20 camas para combatientes)
+##### 2.3.4.3. Asegurar centro de despistaje del Liceo (EPI, oxígeno, medicamentos, pruebas)
+##### 2.3.4.4. Calcular y distribuir raciones y agua (3 litros/persona/día para combatientes y reserva civil)
+##### 2.3.4.5. Llevar inventario diario y reportar cada 4 horas al JEM
+##### 2.3.4.6. Coordinar mantenimiento de vehículos y punto de combustible controlado
+#### 2.3.5. S/5 – INTEGRACIÓN CÍVICO-MILITAR (Oficiales Omar Solorzano y Elvis Blanco)
+##### 2.3.5.1. Gestionar cesión temporal de hoteles con propietarios y autoridades civiles (Alcaldía, MPPS)
+##### 2.3.5.2. Activar red de 258 jefes de calle y 111 CLAP para distribución de víveres y mensajes de prevención
+##### 2.3.5.3. Organizar transporte de pacientes desde Liceo a hoteles
+##### 2.3.5.4. Habilitar albergues para familiares de aislados (iglesias, escuelas)
+##### 2.3.5.5. Proteger bodegas populares y sedes productivas con patrullas mixtas
+##### 2.3.5.6. Reportar al JEM cada 4 horas sobre estado de integración civil
+
+### 2.4. Medidas adoptadas en el marco del manual de personal
+#### 2.4.1. Cálculo de efectivos: 3 milicianos por cada 100 habitantes → 383 combatientes (actualmente 320, se activa reserva de 60 de Altagracia)
+#### 2.4.2. Norma de "camas contadas": combatientes acampan en canchas y plazas; hospitales civiles no utilizados
+#### 2.4.3. Sistema de reemplazos activo (Cía. de Reemplazos en el PCR)
+#### 2.4.4. Informes periódicos según Anexo 5 del manual (Informe Periódico de Personal)
+#### 2.4.5. Apreciación de personal (Anexo 17) para determinar necesidades de reemplazo y logística
+
+### 2.5. Necesidades urgentes y recomendaciones
+#### 2.5.1. Activar reserva de 60 milicianos de Altagracia (coordinación S3 y S1)
+#### 2.5.2. Solicitar al ZODI Caracas: 1.000 EPI adicionales, 200 pruebas rápidas, 20 balas de oxígeno medicinal
+#### 2.5.3. Autorizar al S5 a requisar alimentos de bodegas populares si el desabastecimiento se agrava (con inventario detallado)
+#### 2.5.4. Mantener cierre temporal de estación Metro "La Hoyada" y reforzar corredor peatonal señalizado al Liceo
+#### 2.5.5. Emitir comunicado oficial de tranquilidad firmado por el Primer Comandante antes de las 18:00 horas
+
+### 2.6. Periodicidad de reportes del JEM al Segundo Comandante
+#### 2.6.1. Informe consolidado cada 6 horas (06:00, 12:00, 18:00, 00:00)
+#### 2.6.2. Informe extraordinario inmediato ante incidentes críticos (sabotaje, disturbio mayor, colapso sanitario)
+
+## 3. ANEXO CLASIFICADO 01 – INFRAESTRUCTURA DE APOYO LOGÍSTICO REAL (31/05/2025)
+
+### 3.1. Finalidad y aclaratoria sobre nombres simbólicos vs. reales
+#### 3.1.1. Propósito: Proporcionar registro detallado de infraestructura real hotelera y religiosa disponible en la Parroquia Catedral
+#### 3.1.2. Aclaratoria explícita del documento:
+##### 3.1.2.1. En el oficio principal se usaron nombres simbólicos para evitar filtraciones y alarma innecesaria
+##### 3.1.2.2. Proteger la seguridad operativa (OPSEC) de la fase inicial de despliegue
+##### 3.1.2.3. No comprometer la disponibilidad real de los hoteles antes de formalizar acuerdos
+#### 3.1.3. Este anexo contiene nombres reales, direcciones exactas por esquina, aforos y capacidades verificadas
+#### 3.1.4. Distribución restringida: solo C1 y JEM, bajo cadena de custodia
+
+### 3.2. Centros de acopio en templos religiosos (nombres reales)
+#### 3.2.1. Catedral de Caracas (Esq. Principal)
+##### 3.2.1.1. Aforo total: 400 personas
+##### 3.2.1.2. Capacidad operativa (30% por distanciamiento): 120 personas
+##### 3.2.1.3. Uso asignado: Centro de Acopio y Recepción
+#### 3.2.2. Santa Capilla (Av. Urdaneta)
+##### 3.2.2.1. Aforo total: 250 personas
+##### 3.2.2.2. Capacidad operativa (30%): 75 personas
+##### 3.2.2.3. Uso asignado: Centro de Acopio y Recepción
+#### 3.2.3. Capacidad total combinada: 650 aforo bruto, 195 operativa
+
+### 3.3. Capacidad de camas en hoteles (nombres reales y ubicaciones por esquina)
+#### 3.3.1. Hotel Orinoco (Esq. O'Leary a La Gorda) – 189 habitaciones – Alto potencial estratégico
+#### 3.3.2. Hotel El Conde (Esq. El Conde a Principal) – 135 habitaciones – Máxima capacidad confirmada
+#### 3.3.3. Hotel Junín (Esq. Marcos Parra a Pedrera) – 41 habitaciones – Capacidad media
+#### 3.3.4. Hotel Catedral (Esq. La Torre) – 36 habitaciones – Ubicación céntrica
+#### 3.3.5. Hotel Edward (Esq. Camino a Piñango) – 18 habitaciones – Ideal para logística puntual
+#### 3.3.6. Hotel Manaure (Esq. Solís a Muñoz) – 24 habitaciones – Ideal para logística puntual
+#### 3.3.7. Hotel Piñango (Esq. Camino a Piñango) – 20 habitaciones – Confirmado
+#### 3.3.8. Hotel Caminos (Esq. Camino a Piñango) – 36 habitaciones – Capacidad media
+#### 3.3.9. Hotel Edén (Esq. Piñango a Muñoz) – 64 habitaciones – Capacidad media
+#### 3.3.10. **Total de camas instaladas: 557**
+
+### 3.4. Mapa de ubicación de infraestructura crítica por zonas
+#### 3.4.1. ZONA NORTE (Av. Urdaneta) – HC 74 AF 75
+##### 3.4.1.1. Santa Capilla (centro de acopio 2)
+##### 3.4.1.2. Hotel Piñango, Hotel Caminos, Hotel Edward
+#### 3.4.2. ZONA CENTRO (Alrededor de Plaza Bolívar) – HC 171 AF 120
+##### 3.4.2.1. Catedral de Caracas (centro de acopio 1)
+##### 3.4.2.2. Hotel El Conde, Hotel Catedral
+#### 3.4.3. ZONA SUR (Av. Baralt) – HC 228
+##### 3.4.3.1. Hotel Manaure, Hotel Edén, Hotel Orinoco, Hotel Junín
+
+### 3.5. Recomendaciones estratégicas del anexo
+#### 3.5.1. Capacidad funcional total: 557 camas hoteleras + 650 aforo en templos
+#### 3.5.2. Capacidad operativa diaria recomendada: 195 personas en acopio y 430 camas en hoteles (90% ocupación)
+#### 3.5.3. Prioridad de acción: S4 debe verificar in situ condiciones estructurales e higiénicas
+#### 3.5.4. Coordinación S5: Iniciar contacto con directivas de la Catedral y Santa Capilla para formalizar acuerdos
+#### 3.5.5. Obligatoriedad de actualización de datos de todo el personal del Estado Mayor para el sistema de gestión
+
+## 4. MANUAL DE PROCEDIMIENTOS – OPERACIÓN "CATEDRAL SEGURA" (GESTIÓN LOGÍSTICA Y PROTOCOLOS DE CONTINGENCIA SANITARIA)
+
+### 4.1. Marco estratégico y situación de emergencia
+#### 4.1.1. Amenaza biológica de alta transmisibilidad, focos críticos en El Silencio, La Hoyada, Monte Piedad
+#### 4.1.2. Centro de Gravedad (CoG): Mantener operatividad del Gobierno Nacional y estabilidad de la capital
+#### 4.1.3. Análisis del entorno táctico
+##### 4.1.3.1. Superficie: 0,76 km²
+##### 4.1.3.2. Densidad poblacional: 16.800 hab/km²
+##### 4.1.3.3. Áreas críticas: Intersección Av. Urdaneta, Baralt, Fuerzas Armadas, nodo La Hoyada
+##### 4.1.3.4. Nodo sanitario: Liceo Fermín Toro (detrás de Palacio de Miraflores)
+#### 4.1.4. Definición de la misión: Dispositivo integral de control sanitario, sostenimiento logístico y orden público
+
+### 4.2. Estructura de mando, control y responsabilidades operativas
+#### 4.2.1. Escalafón de mando (jerarquía)
+##### 4.2.1.1. Nivel Primero (Cuartel General Principal): C1 – Coronel Wilmer Mena (autoridad máxima)
+##### 4.2.1.2. Nivel Segundo (Estado Mayor de Coordinación): C2 – TCnel. Homero Azuaje; P1 – TSU Gerard Sieveres; P2 – Wuilkin Carrillo; S1 a S5
+##### 4.2.1.3. Nivel Tercero (Soporte Operativo): P3 – Joel Farfan y personal en revisión
+#### 4.2.2. Matriz de autoridad y facultades exclusivas (comparativa C1 vs C2)
+##### 4.2.2.1. Mando y decisión: C1 dirección total; C2 asistencia y reemplazo institucional
+##### 4.2.2.2. Facultades legales: C1 delegación de requisas, cierre de vías, activación de reservas; C2 autorización de reserva táctica (previa anuencia del C1)
+##### 4.2.2.3. Puesto de Comando: C1 operatividad del PCP en Alcaldía; C2 activación del Puesto de Comando Alterno (PCA)
+##### 4.2.2.4. Gestión de reportes: C1 recepción de SITREP consolidado cada 6 horas; C2 supervisión de ejecución y consolidación
+
+### 4.3. Gestión de infraestructura hospitalaria y centros de despistaje
+#### 4.3.1. Protocolo de despistaje (Liceo Fermín Toro)
+##### 4.3.1.1. Capacidad: 200 atenciones diarias (07:00 a 19:00 horas, extensible)
+##### 4.3.1.2. Logística de suministros: S4 garantiza cadena de frío, oxígeno, EPI
+##### 4.3.1.3. Prohibición de registro fotográfico o audiovisual en el interior
+##### 4.3.1.4. Seguridad: S1 asigna personal de vigilancia permanente
+#### 4.3.2. Plan "Hoteles Seguros" y hospital de campaña
+##### 4.3.2.1. Hoteles de cuarentena: 260 camas para aislamiento preventivo y tratamiento leve (gestión S4)
+##### 4.3.2.2. Hospital de campaña "El Silencio": 20 camas exclusivas para combatientes
+
+### 4.4. Regulación de flujos de abastecimiento y logística de sostenimiento
+#### 4.4.1. Protocolo de raciones y suministro de agua
+##### 4.4.1.1. Combatientes: 3 litros agua/día, ración tipo CLAP
+##### 4.4.1.2. Personal sanitario: 3 litros agua/día, ración reforzada
+##### 4.4.1.3. Reserva civil: 3 litros agua/día, distribución CLAP territorial
+#### 4.4.2. Control de inventarios y movilidad
+##### 4.4.2.1. Reporte de stock cada 4 horas al JEM (inventarios, combustible, ocupación de camas)
+##### 4.4.2.2. Punto de combustible restringido y supervisión de 2 ambulancias asignadas al Liceo
+
+### 4.5. Protocolo bioético y técnico de manejo de bajas (cadáveres)
+#### 4.5.1. Principios: Preservación del decoro institucional y bioseguridad extrema (Capítulos V y XII normativa)
+#### 4.5.2. Procedimiento post-mortem por fases
+##### 4.5.2.1. Fase S4 (ejecución): Bolsas estancas, desinfección química, transferencia a área post-mortem, transporte refrigerado, inhumación/cremación en tiempo mínimo
+##### 4.5.2.2. Fase S2 (registro): Centraliza reportes de bajas, actualiza listas de efectivos
+##### 4.5.2.3. Fase S3 (seguridad): Custodia perimetral de cementerios temporales para evitar aglomeraciones
+#### 4.5.3. Acompañamiento ético y espiritual (Capellán)
+##### 4.5.3.1. Dependencia funcional: S1
+##### 4.5.3.2. Dependencia operativa: S5
+##### 4.5.3.3. Funciones: Oficiar servicios religiosos, apoyo espiritual en hoteles y albergues, garantizar información veraz a familiares
+
+### 4.6. Comunicaciones tácticas, inteligencia y orden público
+#### 4.6.1. Red de comunicaciones y OSINT (S3 con funciones S6 integradas)
+##### 4.6.1.1. Frecuencias designadas:
+###### 4.6.1.1.1. Canal 1 (VHF): Mando y Control
+###### 4.6.1.1.2. Canal 2 (UHF): Logística (S4)
+###### 4.6.1.1.3. Canal 3 (UHF): Sanidad
+###### 4.6.1.1.4. Canal 4 (UHF): Gestión de Hoteles
+##### 4.6.1.2. Inteligencia y contrapropaganda: S2 coordina con PNB y CICPC neutralización de amenazas
+##### 4.6.1.3. Monitoreo OSINT para fake news, comunicados oficiales cada 2 horas
+#### 4.6.2. Diccionario de claves operativas (activadores tácticos)
+##### 4.6.2.1. "BOLÍVAR": Activación inmediata de puestos de control sanitario
+##### 4.6.2.2. "SUCRE": Solicitud de evacuación urgente por caso de gravedad
+##### 4.6.2.3. "CARABOBO": Desalojo del centro de despistaje por amenaza externa o disturbio
+#### 4.6.3. Inteligencia epidemiológica: Mapa de "manchas de riesgo" por S2, rutas de contagio, ajuste de perímetros por S3
+
+### 4.7. Integración cívico-militar y disposiciones finales
+#### 4.7.1. Mecanismos de apoyo social
+##### 4.7.1.1. S5 coordina albergues en iglesias y escuelas para familiares
+##### 4.7.1.2. Transporte coordinado de pacientes desde Liceo a hoteles bajo supervisión militar
+##### 4.7.1.3. Patrullas mixtas para resguardo de bodegas populares y centros productivos
+#### 4.7.2. Vigencia y control
+##### 4.7.2.1. SITREP cada hora por S3
+##### 4.7.2.2. Consolidado operativo cada 6 horas del JEM al C1
+##### 4.7.2.3. Obligatoriedad inmediata; incumplimiento procesado por S1 bajo normativa de disciplina interna
+
+## 5. CONCLUSIONES Y ENSEÑANZAS PARA LA GESTIÓN DE CRISIS SANITARIAS CON ESTRUCTURA MILITAR
+
+### 5.1. Integración cronológica y funcional de los tres documentos
+#### 5.1.1. El oficio (30/05) establece la situación inicial y las tareas inmediatas
+#### 5.1.2. El anexo clasificado (31/05) revela la infraestructura real sin comprometer la seguridad operativa
+#### 5.1.3. El manual de procedimientos sistematiza los protocolos para toda la operación, desde manejo de cadáveres hasta comunicaciones OSINT
+
+### 5.2. Lecciones para la comprensión pedagógica de un sistema de Estado Mayor en contexto de pandemia
+#### 5.2.1. **Compartimentación de la información**: El uso de nombres simbólicos y anexos clasificados protege la operación sin perder eficacia en la ejecución.
+#### 5.2.2. **Jerarquía clara y matrices de autoridad**: La diferencia entre C1 y C2 evita vacíos de mando; el JEM actúa como bisagra.
+#### 5.2.3. **Integración de comunicaciones en S3**: En operaciones urbanas, el OSINT y la contrapropaganda son tan importantes como la logística.
+#### 5.2.4. **Protocolos bioéticos explícitos**: El manejo de cadáveres y el acompañamiento espiritual son parte de la doctrina, no un añadido.
+#### 5.2.5. **Coordinación cívico-militar (S5)**: La red de jefes de calle y CLAP es el puente para la distribución y el control social.
+
+### 5.3. Recomendación final para el usuario del archivo TXT
+#### 5.3.1. Este documento integra los tres archivos originales respetando su cronología y su lógica operativa.
+#### 5.3.2. La jerarquía de marcadores (desde # hasta #######) permite navegar desde el nivel más general (operación) hasta el más específico (un protocolo de manejo de cadáveres o una frecuencia de radio).
+#### 5.3.3. Para uso pedagógico, se recomienda estudiar primero el manual de procedimientos (sección 4), luego el oficio (sección 2) y finalmente el anexo (sección 3) para entender la evolución de la información.
+
+**Fin del documento integrado**`;
+
+    // --------------------------------------------------------------
+    // PARSEO Y RENDERIZADO DEL MAPA (con notas locales)
+    // --------------------------------------------------------------
+    function parsear(texto) {
+        const lineas = texto.split(/\r?\n/);
+        const nodos = [];
+        let pila = [];
+        let id = 1;
+        for (let linea of lineas) {
+            linea = linea.trim();
+            if (!linea) continue;
+            let nivel = -1, etiqueta = linea;
+            // Soporte hasta 6 almohadillas + posibles guiones
+            if (linea.startsWith("###### ")) { nivel = 6; etiqueta = linea.slice(7).trim(); }
+            else if (linea.startsWith("##### ")) { nivel = 5; etiqueta = linea.slice(6).trim(); }
+            else if (linea.startsWith("#### ")) { nivel = 4; etiqueta = linea.slice(5).trim(); }
+            else if (linea.startsWith("### ")) { nivel = 3; etiqueta = linea.slice(4).trim(); }
+            else if (linea.startsWith("## ")) { nivel = 2; etiqueta = linea.slice(3).trim(); }
+            else if (linea.startsWith("# ")) { nivel = 1; etiqueta = linea.slice(2).trim(); }
+            else if (linea.startsWith("- ") || linea.startsWith("* ")) {
+                nivel = pila.length ? pila[pila.length - 1].nivel + 1 : 1;
+                etiqueta = linea.slice(2).trim();
+            } else {
+                nivel = pila.length ? pila[pila.length - 1].nivel + 1 : 1;
+                etiqueta = linea;
+            }
+            while (pila.length && pila[pila.length - 1].nivel >= nivel) pila.pop();
+            const padreId = pila.length ? pila[pila.length - 1].id : null;
+            const nuevoId = id++;
+            nodos.push({ id: nuevoId, etiqueta, nivel, padreId });
+            pila.push({ id: nuevoId, nivel });
+        }
+        const hijosMap = new Map();
+        nodos.forEach(n => hijosMap.set(n.id, []));
+        nodos.forEach(n => { if (n.padreId) hijosMap.get(n.padreId).push(n.id); });
+        const raices = nodos.filter(n => n.padreId === null);
+        return { nodos, hijosMap, raices };
+    }
+    
+    // Sistema de notas (localStorage)
+    function getNoteKey(nodeId, slide) {
+        return `nota_${nodeId}_slide_${slide}`;
+    }
+    function loadNote(nodeId, slide) {
+        const key = getNoteKey(nodeId, slide);
+        return localStorage.getItem(key) || '';
+    }
+    function saveNote(nodeId, slide, content) {
+        const key = getNoteKey(nodeId, slide);
+        localStorage.setItem(key, content);
+    }
+    function updateNoteIndicator(card, nodeId, slide) {
+        const noteBtn = card.querySelector('.note-btn');
+        if (!noteBtn) return;
+        const content = loadNote(nodeId, slide);
+        if (content && content.trim() !== '') {
+            if (!noteBtn.querySelector('.note-indicator')) {
+                const indicator = document.createElement('span');
+                indicator.className = 'note-indicator';
+                noteBtn.appendChild(indicator);
+            }
+            noteBtn.style.opacity = '1';
+            noteBtn.title = 'Editar nota (tiene contenido)';
+        } else {
+            const indicator = noteBtn.querySelector('.note-indicator');
+            if (indicator) indicator.remove();
+            noteBtn.title = 'Añadir nota';
+        }
+    }
+    
+    // --------------------------------------------------------------
+    // PANEL FLOTANTE DE NOTAS (redimensionable y movible)
+    // --------------------------------------------------------------
+    const notePanel = document.getElementById('notePanel');
+    const notePanelHeader = document.getElementById('notePanelHeader');
+    const closeNotePanelBtn = document.getElementById('closeNotePanelBtn');
+    const saveNotePanelBtn = document.getElementById('saveNotePanelBtn');
+    const noteTextarea = document.getElementById('noteTextarea');
+    const resizeHandleNote = document.getElementById('resizeHandleNote');
+    
+    let currentNoteNodeId = null;
+    let currentNoteCard = null;
+    let isDraggingNote = false, isResizingNote = false;
+    let noteStartX, noteStartY, noteStartLeft, noteStartTop;
+    let noteStartWidth, noteStartHeight, noteStartMouseX, noteStartMouseY;
+    
+    function openNotePanel(nodeId, card) {
+        currentNoteNodeId = nodeId;
+        currentNoteCard = card;
+        notePanel.style.display = 'flex';
+        const content = loadNote(nodeId, currentSlide);
+        noteTextarea.value = content;
+        if (!notePanel.style.left || notePanel.style.left === 'auto') {
+            notePanel.style.left = '20%';
+            notePanel.style.top = '20%';
+        }
+    }
+    
+    function closeNotePanel() {
+        notePanel.style.display = 'none';
+        currentNoteNodeId = null;
+        currentNoteCard = null;
+    }
+    
+    function saveCurrentNotePanel() {
+        if (currentNoteNodeId === null) return;
+        const content = noteTextarea.value;
+        saveNote(currentNoteNodeId, currentSlide, content);
+        if (currentNoteCard) {
+            updateNoteIndicator(currentNoteCard, currentNoteNodeId, currentSlide);
+        }
+        alert("Nota guardada correctamente.");
+        closeNotePanel();
+    }
+    
+    closeNotePanelBtn.addEventListener('click', closeNotePanel);
+    saveNotePanelBtn.addEventListener('click', saveCurrentNotePanel);
+    
+    // Arrastre del panel de notas
+    notePanelHeader.addEventListener('mousedown', (e) => {
+        if (e.target === notePanelHeader || notePanelHeader.contains(e.target)) {
+            isDraggingNote = true;
+            noteStartX = e.clientX;
+            noteStartY = e.clientY;
+            noteStartLeft = notePanel.offsetLeft;
+            noteStartTop = notePanel.offsetTop;
+            notePanel.style.cursor = 'grabbing';
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('mousemove', (e) => {
+        if (isDraggingNote) {
+            let dx = e.clientX - noteStartX;
+            let dy = e.clientY - noteStartY;
+            notePanel.style.left = `${noteStartLeft + dx}px`;
+            notePanel.style.top = `${noteStartTop + dy}px`;
+        }
+        if (isResizingNote) {
+            let dw = e.clientX - noteStartMouseX;
+            let dh = e.clientY - noteStartMouseY;
+            let newWidth = Math.max(250, noteStartWidth + dw);
+            let newHeight = Math.max(200, noteStartHeight + dh);
+            notePanel.style.width = `${newWidth}px`;
+            notePanel.style.height = `${newHeight}px`;
+        }
+    });
+    window.addEventListener('mouseup', () => { isDraggingNote = false; isResizingNote = false; notePanel.style.cursor = ''; });
+    resizeHandleNote.addEventListener('mousedown', (e) => {
+        isResizingNote = true;
+        noteStartMouseX = e.clientX;
+        noteStartMouseY = e.clientY;
+        noteStartWidth = notePanel.offsetWidth;
+        noteStartHeight = notePanel.offsetHeight;
+        e.preventDefault();
+    });
+    // Eventos táctiles
+    notePanelHeader.addEventListener('touchstart', (e) => {
+        if (e.target === notePanelHeader || notePanelHeader.contains(e.target)) {
+            isDraggingNote = true;
+            const touch = e.touches[0];
+            noteStartX = touch.clientX;
+            noteStartY = touch.clientY;
+            noteStartLeft = notePanel.offsetLeft;
+            noteStartTop = notePanel.offsetTop;
+            e.preventDefault();
+        }
+    });
+    resizeHandleNote.addEventListener('touchstart', (e) => {
+        isResizingNote = true;
+        const touch = e.touches[0];
+        noteStartMouseX = touch.clientX;
+        noteStartMouseY = touch.clientY;
+        noteStartWidth = notePanel.offsetWidth;
+        noteStartHeight = notePanel.offsetHeight;
+        e.preventDefault();
+    });
+    window.addEventListener('touchmove', (e) => {
+        if (isDraggingNote && e.touches[0]) {
+            let dx = e.touches[0].clientX - noteStartX;
+            let dy = e.touches[0].clientY - noteStartY;
+            notePanel.style.left = `${noteStartLeft + dx}px`;
+            notePanel.style.top = `${noteStartTop + dy}px`;
+        }
+        if (isResizingNote && e.touches[0]) {
+            let dw = e.touches[0].clientX - noteStartMouseX;
+            let dh = e.touches[0].clientY - noteStartMouseY;
+            notePanel.style.width = `${Math.max(250, noteStartWidth + dw)}px`;
+            notePanel.style.height = `${Math.max(200, noteStartHeight + dh)}px`;
+        }
+    });
+    window.addEventListener('touchend', () => { isDraggingNote = false; isResizingNote = false; });
+    
+    // --------------------------------------------------------------
+    // RENDERIZADO DEL MAPA
+    // --------------------------------------------------------------
+    function renderizarMapa(raices, nodosMap, hijosMap) {
+        const contenedor = document.getElementById('mapaContent');
+        if (!raices.length) return;
+        
+        const build = (idNodo) => {
+            const nodo = nodosMap.get(idNodo);
+            if (!nodo) return null;
+            const hijos = hijosMap.get(idNodo) || [];
+            const card = document.createElement('div');
+            const nivelClase = Math.min(nodo.nivel, 6);
+            card.className = `card level-${nivelClase}`;
+            card.dataset.nodeId = nodo.id;
+            const tituloDiv = document.createElement('div');
+            tituloDiv.className = 'title';
+            const spanTitulo = document.createElement('span');
+            spanTitulo.textContent = nodo.etiqueta;
+            tituloDiv.appendChild(spanTitulo);
+            
+            if (nodo.nivel >= 1 && nodo.nivel <= 6) {
+                const noteBtn = document.createElement('button');
+                noteBtn.innerHTML = '✏️';
+                noteBtn.className = 'note-btn';
+                noteBtn.title = 'Añadir/editar nota';
+                noteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openNotePanel(nodo.id, card);
+                });
+                tituloDiv.appendChild(noteBtn);
+            }
+            
+            let childDiv = null;
+            let icono = null;
+            if (hijos.length) {
+                childDiv = document.createElement('div');
+                childDiv.className = 'children collapsed';
+                // Invertir orden para que el primer hijo aparezca arriba (crecimiento)
+                const hijosInvertidos = [...hijos].reverse();
+                for (let h of hijosInvertidos) {
+                    const sub = build(h);
+                    if (sub) childDiv.appendChild(sub);
+                }
+                card.appendChild(childDiv);
+                icono = document.createElement('span');
+                icono.className = 'icon';
+                icono.textContent = '▶';
+                tituloDiv.appendChild(icono);
+            }
+            card.appendChild(tituloDiv);
+            
+            if (hijos.length) {
+                const toggle = () => {
+                    if (childDiv.classList.contains('collapsed')) {
+                        childDiv.classList.remove('collapsed');
+                        icono.textContent = '▼';
+                    } else {
+                        childDiv.classList.add('collapsed');
+                        icono.textContent = '▶';
+                    }
+                };
+                icono.addEventListener('click', (e) => { e.stopPropagation(); toggle(); });
+                tituloDiv.addEventListener('click', (e) => {
+                    if (e.target.classList && e.target.classList.contains('note-btn')) return;
+                    toggle();
+                });
+            }
+            
+            if (nodo.nivel >= 1 && nodo.nivel <= 6) {
+                setTimeout(() => updateNoteIndicator(card, nodo.id, currentSlide), 0);
+            }
+            return card;
+        };
+        
+        const rootDiv = document.createElement('div');
+        for (let r of raices) {
+            const rc = build(r.id);
+            if (rc) rootDiv.appendChild(rc);
+        }
+        contenedor.innerHTML = '';
+        contenedor.appendChild(rootDiv);
+    }
+    
+    function expandirTodoMapa() {
+        document.querySelectorAll('#mapaContent .children').forEach(c => c.classList.remove('collapsed'));
+        document.querySelectorAll('#mapaContent .icon').forEach(i => i.textContent = '▼');
+    }
+    function colapsarTodoMapa() {
+        document.querySelectorAll('#mapaContent .children').forEach(c => c.classList.add('collapsed'));
+        document.querySelectorAll('#mapaContent .icon').forEach(i => i.textContent = '▶');
+    }
+    
+    // --------------------------------------------------------------
+    // MOVIMIENTO Y REDIMENSIONAMIENTO DEL PANEL PRINCIPAL
+    // --------------------------------------------------------------
+    const mapaContainer = document.getElementById('mapaContainer');
+    const mapaHeader = document.getElementById('mapaHeader');
+    const resizeHandle = document.getElementById('resizeHandle');
+    let isResizing = false, isMoving = false;
+    let startMouseX, startMouseY, startWidth, startHeight, startLeft, startTop;
+    
+    mapaHeader.addEventListener('mousedown', (e) => {
+        if (e.target === mapaHeader || mapaHeader.contains(e.target)) {
+            isMoving = true;
+            startMouseX = e.clientX;
+            startMouseY = e.clientY;
+            startLeft = mapaContainer.offsetLeft;
+            startTop = mapaContainer.offsetTop;
+            mapaContainer.style.cursor = 'grabbing';
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('mousemove', (e) => {
+        if (isMoving) {
+            mapaContainer.style.left = `${startLeft + (e.clientX - startMouseX)}px`;
+            mapaContainer.style.top = `${startTop + (e.clientY - startMouseY)}px`;
+        }
+        if (isResizing) {
+            let newWidth = Math.max(300, startWidth + (e.clientX - startMouseX));
+            let newHeight = Math.max(300, startHeight + (e.clientY - startMouseY));
+            mapaContainer.style.width = `${newWidth}px`;
+            mapaContainer.style.height = `${newHeight}px`;
+        }
+    });
+    window.addEventListener('mouseup', () => { isMoving = false; isResizing = false; mapaContainer.style.cursor = ''; });
+    resizeHandle.addEventListener('mousedown', (e) => {
+        isResizing = true;
+        startMouseX = e.clientX;
+        startMouseY = e.clientY;
+        startWidth = mapaContainer.offsetWidth;
+        startHeight = mapaContainer.offsetHeight;
+        e.preventDefault();
+    });
+    // Táctil
+    mapaHeader.addEventListener('touchstart', (e) => {
+        if (e.target === mapaHeader || mapaHeader.contains(e.target)) {
+            isMoving = true;
+            const touch = e.touches[0];
+            startMouseX = touch.clientX;
+            startMouseY = touch.clientY;
+            startLeft = mapaContainer.offsetLeft;
+            startTop = mapaContainer.offsetTop;
+            e.preventDefault();
+        }
+    });
+    resizeHandle.addEventListener('touchstart', (e) => {
+        isResizing = true;
+        const touch = e.touches[0];
+        startMouseX = touch.clientX;
+        startMouseY = touch.clientY;
+        startWidth = mapaContainer.offsetWidth;
+        startHeight = mapaContainer.offsetHeight;
+        e.preventDefault();
+    });
+    window.addEventListener('touchmove', (e) => {
+        if (isMoving && e.touches[0]) {
+            let dx = e.touches[0].clientX - startMouseX;
+            let dy = e.touches[0].clientY - startMouseY;
+            mapaContainer.style.left = `${startLeft + dx}px`;
+            mapaContainer.style.top = `${startTop + dy}px`;
+        }
+        if (isResizing && e.touches[0]) {
+            let dw = e.touches[0].clientX - startMouseX;
+            let dh = e.touches[0].clientY - startMouseY;
+            mapaContainer.style.width = `${Math.max(300, startWidth + dw)}px`;
+            mapaContainer.style.height = `${Math.max(300, startHeight + dh)}px`;
+        }
+    });
+    window.addEventListener('touchend', () => { isMoving = false; isResizing = false; });
+    
+    // --------------------------------------------------------------
+    // CONTROL DE APERTURA/CIERRE DEL MAPA (con ESC y ocultar botón)
+    // --------------------------------------------------------------
+    const overlay = document.getElementById('overlay');
+    const openMapBtn = document.getElementById('openMapBtn');
+    const cerrarMapaBtn = document.getElementById('cerrarMapaBtn');
+    
+    function abrirMapa() {
+        overlay.style.display = 'block';
+        mapaContainer.style.display = 'flex';
+        openMapBtn.style.display = 'none';
+    }
+    function cerrarMapa() {
+        overlay.style.display = 'none';
+        mapaContainer.style.display = 'none';
+        openMapBtn.style.display = 'block';
+    }
+    openMapBtn.addEventListener('click', abrirMapa);
+    cerrarMapaBtn.addEventListener('click', cerrarMapa);
+    overlay.addEventListener('click', cerrarMapa);
+    
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (mapaContainer.style.display === 'flex') cerrarMapa();
+        }
+    });
+    
+    document.getElementById('expandirTodoMapa').addEventListener('click', expandirTodoMapa);
+    document.getElementById('colapsarTodoMapa').addEventListener('click', colapsarTodoMapa);
+    
+    // --------------------------------------------------------------
+    // INICIALIZACIÓN
+    // --------------------------------------------------------------
+    updateSlideImage();
+    const { nodos, hijosMap, raices } = parsear(textoOriginal);
+    const nodosMap = new Map();
+    nodos.forEach(n => nodosMap.set(n.id, n));
+    window.currentRenderData = { raices, nodosMap, hijosMap };
+    renderizarMapa(raices, nodosMap, hijosMap);
+</script>
+</body>
+</html>
